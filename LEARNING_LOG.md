@@ -20,6 +20,12 @@ Template for each entry:
 - Open questions: (to fill in)
 - Self-check answers: (to fill in)
 
+## M1.2: Drop-tail queue (2026-12-21)
+- Built: `tcp_sim/queue.py` (DropTailQueue: bounded FIFO, drops the new packet when full, counts accepted and drops), `tests/test_queue.py` (8 tests, including a conservation check: offered = accepted + drops, accepted = dequeued + waiting).
+- Learned: drop-tail drops the newest packet, not the oldest. Packets already waiting keep their place. The drop is the congestion signal TCP reacts to. BDP = bandwidth x RTT. For 10 Mbps and 40 ms, BDP is 50,000 bytes, about 33 packets.
+- Open questions: none yet.
+- Self-check answers: (pending from the user)
+
 ## M1.1: Packet and tick clock (2026-12-21)
 - Built: `tcp_sim/packet.py` (Packet dataclass, 1500-byte default), `tcp_sim/clock.py` (Clock with 1 ms ticks), `tests/test_clock.py`, `tests/test_packet.py`. 9 tests pass.
 - Learned: a discrete-tick simulator checks the world once per tick. Anything between ticks is handled at the next tick, so the error is at most 1 ms. That is fine for 10 to 200 ms RTTs. Integer time keeps `now_ms` exact.
