@@ -24,7 +24,9 @@ Template for each entry:
 - Built: `tcp_sim/queue.py` (DropTailQueue: bounded FIFO, drops the new packet when full, counts accepted and drops), `tests/test_queue.py` (8 tests, including a conservation check: offered = accepted + drops, accepted = dequeued + waiting).
 - Learned: drop-tail drops the newest packet, not the oldest. Packets already waiting keep their place. The drop is the congestion signal TCP reacts to. BDP = bandwidth x RTT. For 10 Mbps and 40 ms, BDP is 50,000 bytes, about 33 packets.
 - Open questions: none yet.
-- Self-check answers: (pending from the user)
+- Self-check answers:
+  1. The newest packet (the one arriving while full) is dropped; waiting packets keep their place. A full buffer means every packet that gets in waits behind the whole buffer, so delay is about buffer size / link speed. The sender learns of the drop only after about one RTT.
+  2. BDP = 10,000,000 bits/s x 0.040 s = 400,000 bits = 50,000 bytes. 50,000 / 1500 = 33.3 packets, so about 33 (round up to 34 to hold the full BDP).
 
 ## M1.1: Packet and tick clock (2026-12-21)
 - Built: `tcp_sim/packet.py` (Packet dataclass, 1500-byte default), `tcp_sim/clock.py` (Clock with 1 ms ticks), `tests/test_clock.py`, `tests/test_packet.py`. 9 tests pass.
