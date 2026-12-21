@@ -1,0 +1,37 @@
+# Learning log
+
+One entry per milestone. Each entry records what we built, what it taught us, and the questions still open.
+
+Template for each entry:
+
+```
+## M<id>: <title>  (date)
+- Built:
+- Learned:
+- Open questions:
+- Self-check answers (short):
+```
+
+---
+
+## M0.1: Project skeleton and git check (2026-12-21)
+- Built: `LEARNING_LOG.md`, `README.md`, `.gitignore`. `ROADMAP.md` was already there.
+- Learned: (to fill in after your review)
+- Open questions: (to fill in)
+- Self-check answers: (to fill in)
+
+## M1.1: Packet and tick clock (2026-12-21)
+- Built: `tcp_sim/packet.py` (Packet dataclass, 1500-byte default), `tcp_sim/clock.py` (Clock with 1 ms ticks), `tests/test_clock.py`, `tests/test_packet.py`. 9 tests pass.
+- Learned: a discrete-tick simulator checks the world once per tick. Anything between ticks is handled at the next tick, so the error is at most 1 ms. That is fine for 10 to 200 ms RTTs. Integer time keeps `now_ms` exact.
+- Open questions: none yet.
+- Self-check answers:
+  1. Ticks: each 1 ms round is the same simple loop, which is easy to read and debug. An event queue is faster but jumps around.
+  2. Error: (b). Events are rounded to the next tick. Error is up to 1 ms, which matters for very short RTTs.
+  3. Integer: exact arithmetic. Floats accumulate rounding errors.
+
+## M0.2: Python environment (2026-12-21)
+(Note: the venv's Python version is 3.12.10. See the Built line.)
+- Built: `.venv` (Python 3.12.10, as pytest reports it; my earlier note said 3.12.11, which was the system `python`, not the venv), `requirements.txt` (pinned with `pip freeze`). Installed numpy 2.5.5, matplotlib 3.11.2, pytest 9.2.0.
+- Learned: (to fill in after your review)
+- Open questions: (to fill in)
+- Self-check answers: (to fill in)
