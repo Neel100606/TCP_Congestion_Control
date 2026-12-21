@@ -16,36 +16,113 @@ Template for each entry:
 
 ## M0.1: Project skeleton and git check (2026-12-21)
 - Built: `LEARNING_LOG.md`, `README.md`, `.gitignore`. `ROADMAP.md` was already there.
-- Learned: (to fill in after your review)
-- Open questions: (to fill in)
-- Self-check answers: (to fill in)
+- Learned: Untracked and staged are different states in git. Keep generated output out of the repo with `.gitignore`.
+- Open questions: none.
+- Self-check answers: see "Self-check questions and model answers" below.
 
 ## Stage 1 (M1.3 to M1.14), built in one pass at your request (2026-12-21)
-Not committed yet. Self-check answers pending.
+Committed in `a56e754`. Self-check answers pending.
 
 - **M1.3 link:** `tcp_sim/link.py`. BottleneckLink serves 0.833 packets/ms at 10 Mbps, carrying fractional credit between ticks. Credit is not banked while idle. DelayLine is a heap that releases items when due. Learned: a fractional rate needs a carry, or low bandwidths send nothing.
 - **M1.4 random loss:** `tcp_sim/loss.py`. Bernoulli drop with a seeded RNG. Learned: a fixed seed makes runs repeatable and fair across algorithms.
 - **M1.5 sender and simulator:** `tcp_sim/sender.py`, `tcp_sim/simulator.py`. Window-based sender, ACK clocking, and a fixed order of work per tick. Loss notices reach the sender one RTT after a drop, which is a simplification (real TCP uses duplicate ACKs or SACK). Learned: the order of steps within a tick matters.
 - **M1.6 sanity checks:** `tests/test_sim_sanity.py`. All three regimes pass. Learned: a fixed window with a start-up burst loses packets at the start even when the steady state has no loss, so the loss check must start after warm-up.
 - **M1.7 Reno:** `tcp_sim/cc/base.py`, `tcp_sim/cc/reno.py`. Once-per-RTT reduction rule in the base class. The sawtooth test shows about 67.5 packets falling to 33.8, every ~2 s, which matches BDP + buffer. Learned: the first peak (about 100) is slow-start overshoot, caused by the one-RTT loss-notice delay.
-- **M1.8 Cubic:** `tcp_sim/cc/cubic.py`. Core rules only (no TCP-friendly region, no fast convergence). Learned: K is the time to get back to W_max, about 4.2 s for W_max = 100.
+- **M1.8 Cubic:** `tcp_sim/cc/cubic.py`. Core rules plus the TCP-friendly region (added in the follow-up below). No fast convergence. Learned: K is the time to get back to W_max, about 4.2 s for W_max = 100.
 - **M1.9 metrics:** `tcp_sim/metrics.py`. Throughput, utilisation, RTT and queue delay (mean and p95), loss rate, Jain's index.
 - **M1.10 multi-flow:** two Reno flows on one link reach Jain > 0.95.
-- **M1.11 env:** `rl_env/tcp_env.py`. Gymnasium-style reset and step, not yet a subclass of gymnasium.Env (Gymnasium is not installed; installation needs approval).
+- **M1.11 env:** `rl_env/tcp_env.py`. Gymnasium-style reset and step. Now a `gymnasium.Env` subclass (Gymnasium 1.4.0, see the follow-up below).
 - **M1.12 features:** `rl_env/features.py`. Six scale-free features over 10 MIs. The throughput ratio compares with the previous MI, so a doubling gives 2.0.
 - **M1.13 reward:** `rl_env/reward.py`. Throughput term minus delay and loss penalties.
 - **M1.14 baselines:** `eval/run_baselines.py`, `eval/plots.py`. 48 runs (2 algorithms x 2 bandwidths x 2 delays x 3 buffers x 2 loss rates), output to `experiments/` (git-ignored).
   - Reno under 1% loss at 100 ms RTT reaches utilisation 0.18. The Mathis formula predicts about 0.15.
-  - Cubic under the same loss does worse than Reno (0.09). Likely cause: no TCP-friendly region.
+  - Cubic under the same loss does worse than Reno (0.09). Likely cause at the time: no TCP-friendly region. The follow-up below adds it, and Cubic still trails Reno.
 
 ## Stage 1 follow-up (approved): Gymnasium and Cubic friendly region (2026-12-21)
-Not committed yet.
+Committed in `a56e754`.
 
 - **Gymnasium 1.4.0** installed in `.venv` (approved). `requirements.txt` refreshed.
 - **TcpEnv** is now a `gymnasium.Env`. Observation space: unbounded Box, float32. Action space: Box [0.5, 2.0]. `check_env` passes (87 tests pass in total).
 - **Checker warnings to fix later:** (1) the action range is not symmetric around 0; PPO works better with [-1, 1]. (2) The observation has no finite bounds; the running normaliser in M2.2 will address this.
 - **Cubic TCP-friendly region** (RFC 8312): W_est grows by ALPHA = 0.529 packets per RTT, and the target is max(cubic, W_est). Test: from 7 packets, 25 RTTs give about 20.
 - **Effect on the grid:** Cubic improved under 1% loss (10 Mbps, 100 ms: 0.09 to 0.15; 50 Mbps, 100 ms: 0.02 to 0.03). It still trails Reno (0.18 and 0.034). Likely remaining causes: this is a simplified Cubic (no fast convergence, no HyStart, no cwnd cap), and the single seed.
+
+## Stage 1 summary (2026-12-21)
+
+**What the stage built:** a tick-based simulator (one bottleneck link, drop-tail buffer, random loss, delay lines, multiple flows), Reno and Cubic, metrics, a Gymnasium environment whose action is a cwnd multiplier, and a 48-run baseline grid. Tests: 87, all passing.
+
+**Lessons worth keeping:**
+- A fractional link rate needs a credit carry, or slow links send nothing. The credit must not be banked while the queue is empty.
+- The order of work inside one tick changes the results.
+- Start-up bursts overflow the buffer even when the steady state has no loss, so measure after warm-up.
+- Loss notices arrive about one RTT late. That causes slow-start overshoot (Reno peaks near 100 packets before its first halving).
+- Reno under random loss matches the Mathis formula (about 0.18 vs 0.15 predicted at 1% loss, 100 ms RTT). The simulator agrees with theory here.
+- Cubic does not beat Reno under random loss in our implementation (0.15 vs 0.18). Real Cubic usually does better on long links, so this gap is unresolved.
+
+**Open for Stage 2:**
+- Change the action range to [-1, 1] for PPO (checker warning).
+- Normalise observations (M2.2). The observation has no finite bounds.
+- The grid uses one seed. Stage 4 needs several seeds before we trust differences.
+- Self-check answers for M1.3 to M1.14 (questions listed in the chat summary) are still pending.
+
+## Self-check questions and model answers (M0.1 to M1.14)
+Model answers are written by Claude for review. Neel has not answered M0.1, M0.2 and M1.3 to M1.14 yet. Replace the model answer with Neel's own answer when given.
+
+**M0.1 (git)**
+1. Untracked vs staged. *Model:* untracked means git does not track the file yet. Staged means it was added with `git add` and is ready for the next commit.
+2. Why `experiments/` is git-ignored. *Model:* its files are generated, large and reproducible from the code. Committing them would bloat the repo.
+
+**M0.2 (environment)**
+1. Why a venv. *Model:* it isolates packages per project, so versions don't clash with other projects or the system Python.
+2. What pinning protects against. *Model:* a future release of a package silently changing results or breaking the code.
+
+**M1.3 (link)**
+1. Why fractional credit. *Model:* 0.833 packets per ms is not a whole number. Carrying the leftover forward gives the right average rate. Without it, a slow link could send nothing.
+2. RTT of one unloaded packet. *Model:* 2 x one-way delay + transmission time. At 10 Mbps with 20 ms one-way: 40 + 1.2, about 41 ms.
+
+**M1.4 (random loss)**
+1. Why random loss hurts Reno more than the capacity lost. *Model:* Reno reads every loss as congestion and halves its window, even when the link has spare capacity.
+2. Why a fixed seed. *Model:* the same losses happen on each run, so failures can be reproduced and algorithms compared on identical conditions.
+
+**M1.5 (sender)**
+1. Does cwnd or the link limit the sending rate? *Model:* while the window is below the BDP, cwnd limits it: rate is about cwnd / RTT. Once the window passes the BDP, the link limits it, and the extra packets queue.
+2. What happens if ACKs stop? *Model:* the sender sends nothing new, because each ACK frees a slot. It stalls until a timeout, which we don't model.
+
+**M1.6 (sanity checks)**
+1. Window at 0.5 BDP: RTT and throughput. *Model:* RTT is the base RTT (about 41 ms). Throughput is about 16.7 / 0.041 = about 407 packets/s, roughly 4.9 Mbps, half the link.
+2. Why no loss between BDP and BDP + buffer. *Model:* the queue holds only W minus BDP packets, which is less than the buffer, so nothing overflows.
+
+**M1.7 (Reno)**
+1. Why Reno halves instead of dropping to zero. *Model:* halving keeps the pipe mostly full. Dropping to zero would waste most of the capacity.
+2. Sawtooth if the buffer doubles. *Model:* the window can grow higher before loss, so the sawtooth gets taller and slower, and queueing delay rises.
+
+**M1.8 (Cubic)**
+1. What K means and why it is a cube root. *Model:* K is the time from a loss until the curve returns to W_max. Solving W_max(1 - beta) = C K^3 gives a cube root.
+2. Why Cubic beats Reno on long RTTs. *Model:* Reno grows one packet per RTT, which is slow on long links. Cubic grows with elapsed time, so it fills long links faster.
+
+**M1.9 (metrics)**
+1. Why p95 beats the mean. *Model:* the mean hides the bad tail. p95 shows the delay that 1 in 20 packets experiences.
+2. Jain's index for [3, 1]. *Model:* (3 + 1)^2 / (2 x (9 + 1)) = 16 / 20 = 0.8.
+
+**M1.10 (multi-flow)**
+1. Why the first flow often wins early. *Model:* it fills the buffer alone before the second flow joins, so it gets more throughput at first. Fairness appears only over time.
+2. What the shared queue does to RTT. *Model:* each flow's RTT includes the time its packets wait behind the other flow's packets.
+
+**M1.11 (environment)**
+1. `terminated` vs `truncated`. *Model:* terminated means a real end state was reached. Truncated means the episode stopped for an outside reason, such as a time limit. Our 100-interval limit uses truncated.
+2. Why one step is about one RTT. *Model:* the effect of an action only shows up after about one RTT. Acting every tick would give the agent no new information.
+
+**M1.12 (features)**
+1. Ratios vs absolute values in ms. *Model:* a ratio such as RTT / minimum RTT means the same on any link. "40 ms" alone does not tell you whether the queue is building.
+2. What a positive latency gradient means. *Model:* RTT is rising, so packets are queueing: the sender is faster than the link.
+
+**M1.13 (reward)**
+1. A way an agent could game a throughput-only reward. *Model:* keep the buffer full. Throughput stays high, and the RTT cost is ignored.
+2. What a higher delay weight does. *Model:* the policy trades some throughput for shorter queues. It uses a smaller window, so the link runs slightly under full.
+
+**M1.14 (baselines)**
+1. Why every algorithm needs the same seeds and links. *Model:* so differences come from the algorithm, not from lucky loss patterns.
+2. A surprising result on deep buffers. *Model:* full utilisation with a 300 ms-plus p95 delay is expected from loss-based TCP. The surprise would be low delay there.
 
 ## M1.2: Drop-tail queue (2026-12-21)
 - Built: `tcp_sim/queue.py` (DropTailQueue: bounded FIFO, drops the new packet when full, counts accepted and drops), `tests/test_queue.py` (8 tests, including a conservation check: offered = accepted + drops, accepted = dequeued + waiting).
@@ -67,6 +144,6 @@ Not committed yet.
 ## M0.2: Python environment (2026-12-21)
 (Note: the venv's Python version is 3.12.10. See the Built line.)
 - Built: `.venv` (Python 3.12.10, as pytest reports it; my earlier note said 3.12.11, which was the system `python`, not the venv), `requirements.txt` (pinned with `pip freeze`). Installed numpy 2.5.5, matplotlib 3.11.2, pytest 9.2.0.
-- Learned: (to fill in after your review)
-- Open questions: (to fill in)
-- Self-check answers: (to fill in)
+- Learned: A venv keeps the project's packages separate. Pinned versions make results reproducible.
+- Open questions: none.
+- Self-check answers: see "Self-check questions and model answers" below.
