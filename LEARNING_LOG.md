@@ -49,6 +49,8 @@ Committed in `a56e754`.
 
 ## Stage 1 summary (2026-12-21)
 
+**Status: complete for Stage 1's code, tests and baselines.** The CP2 review below is written by Claude, since Neel chose not to answer the self-checks. Neel's own self-check answers remain open and are not required to close the code work.
+
 **What the stage built:** a tick-based simulator (one bottleneck link, drop-tail buffer, random loss, delay lines, multiple flows), Reno and Cubic, metrics, a Gymnasium environment whose action is a cwnd multiplier, and a 48-run baseline grid. Tests: 87, all passing.
 
 **Lessons worth keeping:**
@@ -64,6 +66,20 @@ Committed in `a56e754`.
 - Normalise observations (M2.2). The observation has no finite bounds.
 - The grid uses one seed. Stage 4 needs several seeds before we trust differences.
 - Self-check answers for M1.3 to M1.14 (questions listed in the chat summary) are still pending.
+
+## CP2 review: Stage 1 (written by Claude, 2026-12-21)
+
+**1. One packet's life.** The sender checks that it has room in its window (cwnd). It sends a packet and it enters the drop-tail buffer. If the buffer is full, the packet is dropped and the sender learns about it one RTT later. Otherwise the link serves it, at about 0.83 packets per ms at 10 Mbps. It then travels for the one-way delay to the receiver. The receiver's ACK travels back, also taking the one-way delay. When the ACK reaches the sender, it frees a slot and gives an RTT sample. That RTT is the base RTT plus the time spent waiting in the buffer.
+
+**2. The four sanity regimes.** Below the BDP, a fixed window sees the base RTT and no queue. Between the BDP and BDP plus buffer, the link is full and the queue holds W minus BDP packets, with no loss once start-up is over. Above BDP plus buffer, packets overflow and are dropped. Reno's sawtooth is the fourth check. It oscillates between about half and all of BDP plus buffer.
+
+**3. Reno's rules.** In slow start, the window grows by one packet per ACK, so it doubles each RTT. In congestion avoidance, it grows by one over the window per ACK, about one packet per RTT. On loss, it halves the window, but only once per RTT.
+
+**4. Cubic's rules.** After a loss, the window drops to 70 percent of the peak W_max. It then follows C(t - K)^3 + W_max, where K is the cube root of W_max(1 - beta)/C. The TCP-friendly estimate grows by about 0.53 packets per RTT, and Cubic uses whichever is larger.
+
+**5. The Cubic gap (open).** Across three seeds, Reno beats Cubic by about 10 percent on every lossy link (for example, 0.162 vs 0.140 on 10 Mbps and 100 ms with 1% loss). The seed spread is about 0.02. The gap is real in my implementation. Candidate causes, not yet tested: the per-ACK TCP-friendly update may grow too slowly relative to Reno; the cubic curve may be too flat after K at these window sizes; and real Linux Cubic has details we omit, such as fast convergence and a cap on growth per ACK. Testing these is a Stage 4 ablation, not a Stage 1 blocker.
+
+**6. Stage 1 status.** The simulator, baselines, metrics and environment are built and tested. The results are reproducible across seeds for the grid's current settings. One known gap is recorded above, and two items move to Stage 2: the action range change and observation normalisation.
 
 ## Self-check questions and model answers (M0.1 to M1.14)
 Model answers are written by Claude for review. Neel has not answered M0.1, M0.2 and M1.3 to M1.14 yet. Replace the model answer with Neel's own answer when given.
