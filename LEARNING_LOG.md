@@ -67,6 +67,33 @@ Committed in `a56e754`.
 - The grid uses one seed. Stage 4 needs several seeds before we trust differences.
 - Self-check answers for M1.3 to M1.14 (questions listed in the chat summary) are still pending.
 
+## Stage 2 complete (2026-12-21). Not committed.
+
+**Installs (approved):** PyTorch 2.16.0 (CPU build; the machine has an NVIDIA GPU, but these networks are tiny, so CPU is fine) and Stable-Baselines3 2.9.2, used only as a reference. `requirements.txt` refreshed.
+
+- **M2.1 MLP** (`agents/nets.py`): Linear, Tanh, Linear. Tests: shapes, a 4-point XOR fit below 0.001 loss, gradients reach every layer. Learned: without a non-linearity, stacked linear layers are just one linear layer.
+- **M2.2 normaliser and replay buffer** (`agents/normalizer.py`, `agents/replay.py`): see the partial entry below.
+- **M2.3 DQN** (`agents/dqn.py`): epsilon-greedy with linear decay, replay, target network synced every N learn steps, Huber loss, Bellman target `r + gamma (1 - done) max Q_target(s')`. Tests: the Bellman target by hand, the target network changes only at sync, epsilon schedule, learning the best action of a 5-action bandit, and agreement with SB3 DQN. Result: greedy action 2 on all 4 seeds, same as SB3.
+- **M2.4 PPO** (`agents/ppo.py`): Gaussian policy with state-independent log-std, value network, clipped objective, minibatch updates with gradient clipping. Tests: the clipped loss by hand in four cases (large ratio with positive and negative advantage, small ratio, ratio inside the clip range). Learning: policy mean 0.28 to 0.30 on all 4 seeds (best action 0.3). SB3 gives 0.295.
+- **M2.5 GAE** (`agents/ppo.py`, `compute_gae`): tests by hand: lambda 0 is one-step TD, lambda 1 with gamma 1 is the full sum of rewards, bootstrapping from the last value, and no leakage across episode boundaries (a terminal step cuts off the future).
+- **Toy environments** (`agents/toy_envs.py`): a 5-action bandit and a continuous target at 0.3. Known answers, so the agents can be checked.
+- **Action range** (from the previous step): the window multiplier is 2**a with a in [-1, 1].
+- **Tests:** 116 pass, in about 32 s.
+
+**CP3 review (written by Claude).** DQN target: `y = r + gamma (1 - done) max_a' Q_target(s', a')`. The target network is a frozen copy, synced every N steps. Loss: Huber on Q(s, a) vs y. PPO clipped loss: `-min(r A, clip(r, 1-eps, 1+eps) A)`, where r = pi_new / pi_old. It stops the policy moving far in one update, and the clip only applies in the direction the advantage pushes. GAE recursion: `A_t = delta_t + gamma lambda (1 - done) A_{t+1}`, with `delta_t = r_t + gamma V_{t+1} (1 - done) - V_t`.
+
+**Not yet done:** the toy checks don't use the normaliser. Stage 3 will wire the normaliser into training with TCP features. The grid results are still one seed each. Stage 3 needs several seeds.
+
+## Stage 2, partial (NumPy-only parts, 2026-12-21). Not committed.
+
+PyTorch is NOT installed yet. Stage 2 M2.1 and everything after it needs it, and the brief requires asking first.
+
+- **Action range changed (Stage 1 follow-up):** the action is now `a` in [-1, 1], and the window is multiplied by `2**a` (so 0.5 to 2.0). Symmetric in log space, which suits PPO. `prev_action` now stores `a`. Test added: action 0 leaves the window unchanged, action -1 halves it.
+- **M2.2 normaliser** (`agents/normalizer.py`): running mean and std with Welford's method, clipped to ±10, saveable with `state_dict`. Tests match NumPy to 1e-9.
+- **M2.2 replay buffer** (`agents/replay.py`): fixed-size ring buffer, random mini-batches, oldest transitions overwritten first.
+- **Tests:** 97 pass.
+- **Still open:** the checker warns that the observation space is unbounded. The normaliser addresses it during training.
+
 ## CP2 review: Stage 1 (written by Claude, 2026-12-21)
 
 **1. One packet's life.** The sender checks that it has room in its window (cwnd). It sends a packet and it enters the drop-tail buffer. If the buffer is full, the packet is dropped and the sender learns about it one RTT later. Otherwise the link serves it, at about 0.83 packets per ms at 10 Mbps. It then travels for the one-way delay to the receiver. The receiver's ACK travels back, also taking the one-way delay. When the ACK reaches the sender, it frees a slot and gives an RTT sample. That RTT is the base RTT plus the time spent waiting in the buffer.

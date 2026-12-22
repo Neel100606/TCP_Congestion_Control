@@ -1,8 +1,8 @@
 """Gymnasium-style wrapper around the simulator (M1.11).
 
 One step() = one monitor interval (MI), about one base RTT (decision D3).
-The agent's action is a multiplier on the congestion window:
-    new cwnd = old cwnd * action   (action clipped to [0.5, 2.0])
+The agent's action a is in [-1, 1]; the congestion window is multiplied by 2**a:
+    new cwnd = old cwnd * 2**a     (so the multiplier is in [0.5, 2.0])
 
 TcpEnv is a gymnasium.Env subclass: reset returns (obs, info) and step
 returns (obs, reward, terminated, truncated, info).
@@ -22,6 +22,13 @@ from rl_env.features import MonitorInterval, FeatureBuilder, NUM_FEATURES
 from rl_env.reward import RewardWeights, compute_reward
 
 
+# The action a in [-1, 1] is turned into a window multiplier 2**a, which is in
+# [0.5, 2.0]. Going up by 2x and down by 2x are then equally likely to the
+# policy, which is why the range is symmetric in log space.
+ACTION_LOW = -1.0
+ACTION_HIGH = 1.0
+
+
 @dataclass
 class EnvConfig:
     owd_ms: int = 20                 # one-way delay; base RTT = 2 x owd
@@ -29,8 +36,6 @@ class EnvConfig:
     episode_mis: int = 100           # monitor intervals per episode
     history_len: int = 10            # k in the brief
     initial_cwnd: float = 10.0
-    action_min: float = 0.5
-    action_max: float = 2.0
     min_cwnd: float = 2.0
     max_cwnd: float = 10_000.0
     weights: RewardWeights = field(default_factory=RewardWeights)
@@ -46,9 +51,9 @@ class TcpEnv(gymnasium.Env):
         self.observation_space = spaces.Box(
             low=-np.inf, high=np.inf,
             shape=(self.cfg.history_len * NUM_FEATURES,), dtype=np.float32)
+        # Symmetric action range [-1, 1] (PPO works best with this, Stage 2).
         self.action_space = spaces.Box(
-            low=np.float32(self.cfg.action_min),
-            high=np.float32(self.cfg.action_max),
+            low=np.float32(ACTION_LOW), high=np.float32(ACTION_HIGH),
             shape=(1,), dtype=np.float32)
         self.sim: Optional[Simulator] = None
         self.cc: Optional[FixedWindow] = None
@@ -78,8 +83,9 @@ class TcpEnv(gymnasium.Env):
             raise RuntimeError("call reset() before step()")
 
         # 1. Apply the action to the congestion window.
-        mult = float(np.asarray(action, dtype=float).reshape(-1)[0])
-        mult = min(max(mult, self.cfg.action_min), self.cfg.action_max)
+        a = float(np.asarray(action, dtype=float).reshape(-1)[0])
+        a = min(max(a, ACTION_LOW), ACTION_HIGH)
+        mult = 2.0 ** a  # 0.5 to 2.0
         self.cc.cwnd = min(max(self.cc.cwnd * mult, self.cfg.min_cwnd),
                            self.cfg.max_cwnd)
 
@@ -95,7 +101,7 @@ class TcpEnv(gymnasium.Env):
 
         # 3. Features (observation) and reward.
         mi = MonitorInterval(self.mi_ticks, sent, delivered, lost, mean_rtt)
-        obs = self.features.update(mi, prev_action=mult)
+        obs = self.features.update(mi, prev_action=a)
         base_rtt = float(2 * self.cfg.owd_ms)
         thr = throughput_mbps(delivered, self.mi_ticks)
         loss_rate = lost / sent if sent else 0.0
@@ -109,7 +115,7 @@ class TcpEnv(gymnasium.Env):
         )
 
         self.mi_count += 1
-        self.prev_action = mult
+        self.prev_action = a
         truncated = self.mi_count >= self.cfg.episode_mis
         info = {
             "cwnd": self.cc.cwnd,

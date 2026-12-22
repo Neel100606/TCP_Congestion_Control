@@ -113,8 +113,19 @@ def test_action_is_clipped_to_the_allowed_range():
     env = small_env()
     env.reset(seed=1)
     before = env.cc.cwnd
-    env.step(100.0)  # far above action_max = 2.0
+    env.step(100.0)  # far above the top of [-1, 1]; clipped to 1, so 2**1 = 2
     assert env.cc.cwnd == pytest.approx(before * 2.0)
+
+
+def test_action_maps_to_a_power_of_two_multiplier():
+    env = small_env()
+    env.reset(seed=1)
+    before = env.cc.cwnd
+    env.step(0.0)  # 2**0 = 1: window unchanged
+    assert env.cc.cwnd == pytest.approx(before)
+    env.reset(seed=1)
+    env.step(-1.0)  # 2**-1 = 0.5: window halved
+    assert env.cc.cwnd == pytest.approx(10.0 * 0.5)
 
 
 def test_episode_ends_after_episode_mis_steps():
@@ -129,7 +140,7 @@ def test_random_actions_run_without_error():
     env.reset(seed=2)
     rng = np.random.default_rng(0)
     for _ in range(50):
-        obs, reward, _, truncated, info = env.step(rng.uniform(0.5, 2.0, size=1))
+        obs, reward, _, truncated, info = env.step(rng.uniform(-1.0, 1.0, size=1))
         assert np.all(np.isfinite(obs))
         assert np.isfinite(reward)
         assert env.cfg.min_cwnd <= info["cwnd"] <= env.cfg.max_cwnd
